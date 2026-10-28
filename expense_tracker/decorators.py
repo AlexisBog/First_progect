@@ -1,12 +1,3 @@
-"""
-Декоратори для ExpenseTracker: логування фінансових операцій,
-валідація суми та заглушка під майбутню конвертацію валют (Заняття 25).
-
-Примітка: замість окремого logging.basicConfig() з умови файл використовує
-вже наявний logger проєкту (expense_tracker/logger.py, пише в logs/app.log),
-щоб не плодити другий, конкуруючий конфіг логування.
-"""
-
 import functools
 import inspect
 
@@ -21,6 +12,7 @@ _LABELS = {
     "transaction_type": "тип",
     "description": "опис",
     "transaction_id": "id",
+    "date": "дата",
 }
 
 
@@ -81,12 +73,10 @@ def validate_amount(func):
 
 def currency_aware(base_currency: str = "UAH"):
     """
-    ЗАГЛУШКА — буде реалізовано у Занятті 25 (HTTP + requests).
-    Майбутня логіка:
-    — отримати поточний курс валюти через API
-    — якщо транзакція в іноземній валюті — конвертувати в base_currency
-    — зберегти обидва значення (оригінальне і конвертоване)
-    Зараз: просто викликає функцію без змін і логує DEBUG повідомлення.
+    Заглушка під майбутню конвертацію валют: якщо транзакція вказана в
+    іноземній валюті, курс має підтягуватись через зовнішнє API і сума
+    конвертуватись у base_currency зі збереженням обох значень.
+    Поки що лише логує намір і викликає функцію без змін.
     """
     def decorator(func):
         @functools.wraps(func)
@@ -95,8 +85,6 @@ def currency_aware(base_currency: str = "UAH"):
                 f"[currency_aware] Конвертація ще не реалізована. "
                 f"Базова валюта: {base_currency}"
             )
-            # TODO (Заняття 25): отримати курс через requests.get(EXCHANGE_API_URL)
-            # TODO (Заняття 25): конвертувати суму якщо currency != base_currency
             return func(*args, **kwargs)
         return wrapper
     return decorator

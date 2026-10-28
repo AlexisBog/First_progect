@@ -1,14 +1,25 @@
 import sqlite3
 from pathlib import Path
 
-DB_PATH = Path(__file__).resolve().parent.parent / "expense_tracker.db"
-print(DB_PATH)
+from .config import get_settings
+
+_DB_PATH: Path | None = None
+
+
+def get_db_path() -> Path:
+    global _DB_PATH
+    if _DB_PATH is None:
+        settings = get_settings()
+        _DB_PATH = Path(settings["db_file"])
+    return _DB_PATH
+
 
 def get_connection():
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(get_db_path())
     conn.execute("PRAGMA foreign_keys = ON")
     conn.row_factory = sqlite3.Row
     return conn
+
 
 def init_db():
     conn = get_connection()
@@ -28,7 +39,7 @@ def init_db():
         CREATE TABLE IF NOT EXISTS transactions (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             amount REAL NOT NULL,
-            transaction_type TEXT CHECK(transaction_type IN ('income', 'expense'))NOT NULL,
+            transaction_type TEXT CHECK(transaction_type IN ('income', 'expense')) NOT NULL,
             category TEXT NOT NULL,
             date TEXT DEFAULT (DATE('now')),
             description TEXT,

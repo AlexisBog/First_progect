@@ -1,150 +1,122 @@
-from .tracker import ExpenseTracker
-from .exceptions import InvalidAmountError, TransactionNotFoundError, DataStorageError
-from .logger import logger
+import argparse
+from datetime import datetime
+from enum import Enum
+
+from .entities import TransactionType
 
 
-def print_menu():
-    print("\n==============================")
-    print("    EXPENSE TRACKER MENU      ")
-    print("==============================")
-    print("1. Додати дохід")
-    print("2. Додати витрату")
-    print("3. Переглянути всі транзакції")
-    print("4. Переглянути баланс")
-    print("5. Видалити транзакцію")
-    print("6. Встановити бюджет для категорії")
-    print("7. Переглянути бюджети")
-    print("8. Перевірити стан бюджетів (поточний місяць)")
-    print("0. Вихід")
-    print("==============================")
+class ExportFormat(Enum):
+    CSV = "csv"
+    JSON = "json"
 
 
-def print_transaction(tx: dict):
-    sign = "+" if tx["transaction_type"] == "income" else "-"
-    emoji = "🟢" if tx["transaction_type"] == "income" else "🔴"
-    desc = f" ({tx['description']})" if tx["description"] else ""
-    print(f"[{tx['id']}] {tx['date']} {emoji} {tx['category']}: {sign}{tx['amount']:.2f} грн{desc}")
+def valid_date(value: str) -> str:
+    """Перевіряє, що дата у форматі YYYY-MM-DD."""
+    try:
+        datetime.strptime(value, "%Y-%m-%d")
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"невірна дата '{value}', очікується YYYY-MM-DD"
+        )
+    return value
 
 
-def run_cli():
-    tracker = ExpenseTracker()
+def valid_month(value: str) -> str:
+    """Перевіряє, що місяць у форматі YYYY-MM."""
+    try:
+        datetime.strptime(value, "%Y-%m")
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"невірний місяць '{value}', очікується YYYY-MM"
+        )
+    return value
 
-    while True:
-        print_menu()
-        choice = input("Оберіть дію: ").strip()
 
-        try:
-            if choice == "1":
-                amount = float(input("Введіть суму доходу: "))
-                category = input("Введіть категорію: ").strip() or "Дохід"
-                description = input("Введіть опис (необов'язково): ").strip()
+def positive_float(value: str) -> float:
+    """Перевіряє, що число додатне."""
+    try:
+        number = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"очікується число, отримано '{value}'")
+    if number <= 0:
+        raise argparse.ArgumentTypeError(
+            f"сума повинна бути більшою за 0, отримано {number}"
+        )
+    return number
 
-                transaction_id = tracker.add_income(amount, category, description)
-                if transaction_id is None:
-                    print("⚠️ Сума має бути додатним числом. Дохід не додано.")
-                else:
-                    print("✅ Дохід успішно додано!")
 
-            elif choice == "2":
-                amount = float(input("Введіть суму витрати: "))
-                category = input("Введіть категорію: ").strip() or "Витрата"
-                description = input("Введіть опис (необов'язково): ").strip()
-                is_recurring = input("Регулярна витрата? (так/ні): ").strip().lower() in ["так", "yes", "y", "1"]
-                if is_recurring:
-                    description = f"{description} 🔄 [регулярна]".strip()
+def build_parser(app_name: str, app_version: str) -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="expense-tracker",
+        description=f"{app_name} — облік доходів і витрат",
+        epilog="Приклад: python main.py add expense --amount 350 --category Food",
+    )
+    parser.add_argument("--version", action="version", version=f"{app_name} v{app_version}")
 
-                transaction_id = tracker.add_expense(amount, category, description)
-                if transaction_id is None:
-                    print("⚠️ Сума має бути додатним числом. Витрату не додано.")
-                else:
-                    print("✅ Витрату успішно додано!")
+    subparsers = parser.add_subparsers(dest="command", metavar="COMMAND")
+    subparsers.required = True
 
-            elif choice == "3":
-                transactions = tracker.get_all_transactions()
-                if not transactions:
-                    print("\nℹ️ Список транзакцій порожній.")
-                else:
-                    print("\n--- СПИСОК УСІХ ТРАНЗАКЦІЙ ---")
-                    for tx in transactions:
-                        print_transaction(tx)
-                    print("-------------------------------")
-                input("\nНатисніть Enter, щоб повернутися в меню...")
+    add_parser = subparsers.add_parser("add", help="Додати транзакцію")
+    add_parser.add_argument(
+        "transaction_type",
+        choices=[t.value for t in TransactionType],
+        help="Тип: income або expense",
+    )
+    add_parser.add_argument(
+        "--amount", type=positive_float, required=True, help="Сума (додатне число)"
+    )
+    add_parser.add_argument("--category", required=True, help="Категорія")
+    add_parser.add_argument("--desc", default="", help="Опис (необов'язково)")
+    add_parser.add_argument(
+        "--date",
+        type=valid_date,
+        metavar="YYYY-MM-DD",
+        help="Дата (за замовчуванням: сьогодні)",
+    )
 
-            elif choice == "4":
-                balance = tracker.calculate_balance()
-                print("\n--- БАЛАНС ТА ЗВІТ ---")
-                print(f"Поточний баланс: {balance:.2f} грн")
-                print("----------------------")
-                input("\nНатисніть Enter, щоб повернутися в меню...")
+    list_parser = subparsers.add_parser("list", help="Переглянути транзакції")
+    list_parser.add_argument(
+        "--type",
+        dest="transaction_type",
+        choices=[t.value for t in TransactionType],
+        help="Фільтр за типом",
+    )
+    list_parser.add_argument("--category", help="Фільтр за категорією")
+    list_parser.add_argument(
+        "--month", type=valid_month, metavar="YYYY-MM", help="Фільтр за місяцем"
+    )
 
-            elif choice == "5":
-                transactions = tracker.get_all_transactions()
-                if not transactions:
-                    print("\nℹ️ Немає транзакцій для видалення.")
-                    input("\nНатисніть Enter, щоб повернутися в меню...")
-                    continue
+    subparsers.add_parser("balance", help="Показати поточний баланс")
 
-                print("\n--- СПИСОК ТРАНЗАКЦІЙ ---")
-                for tx in transactions:
-                    print_transaction(tx)
-                print("-------------------------")
+    report_parser = subparsers.add_parser("report", help="Місячний звіт")
+    report_parser.add_argument(
+        "--month",
+        type=valid_month,
+        metavar="YYYY-MM",
+        help="Місяць звіту (за замовчуванням: поточний)",
+    )
 
-                transaction_id = int(input("Введіть номер [id] транзакції для видалення: "))
-                tracker.delete_transaction(transaction_id)
-                print(f"✅ Транзакцію id={transaction_id} успішно видалено!")
-                input("\nНатисніть Enter, щоб повернутися в меню...")
+    delete_parser = subparsers.add_parser("delete", help="Видалити транзакцію")
+    delete_parser.add_argument("--id", type=int, required=True, help="ID транзакції")
 
-            elif choice == "6":
-                category = input("Введіть категорію: ").strip()
-                limit = float(input("Введіть ліміт бюджету: "))
-                tracker.set_budget(category, limit)
-                print("✅ Бюджет успішно встановлено!")
+    budget_parser = subparsers.add_parser("budget", help="Керування бюджетом")
+    budget_sub = budget_parser.add_subparsers(dest="budget_command", metavar="SUBCOMMAND")
+    budget_sub.required = True
 
-            elif choice == "7":
-                budgets = tracker.get_budgets()
-                if not budgets:
-                    print("\nℹ️ Бюджети ще не встановлено.")
-                else:
-                    print("\n--- БЮДЖЕТИ ---")
-                    for b in budgets:
-                        print(f"🎯 Бюджет [{b['category']}]: {b['monthly_limit']:.2f} грн")
-                    print("---------------")
-                input("\nНатисніть Enter, щоб повернутися в меню...")
+    budget_set = budget_sub.add_parser("set", help="Встановити ліміт")
+    budget_set.add_argument("--category", required=True, help="Категорія")
+    budget_set.add_argument(
+        "--limit", type=positive_float, required=True, help="Місячний ліміт"
+    )
 
-            elif choice == "8":
-                statuses = tracker.get_budget_status()
-                if not statuses:
-                    print("\nℹ️ Бюджети ще не встановлено.")
-                else:
-                    print("\n--- СТАН БЮДЖЕТІВ (поточний місяць) ---")
-                    for s in statuses:
-                        mark = "⚠️ " if s["exceeded"] else "✅ "
-                        print(f"{mark}{s['category']:<12}: {s['spent']:.2f} / {s['monthly_limit']:.2f} грн")
-                    print("----------------------------------------")
-                input("\nНатисніть Enter, щоб повернутися в меню...")
+    budget_sub.add_parser("show", help="Переглянути бюджети та використання")
 
-            elif choice == "0":
-                print("\nДякуємо за використання Expense Tracker! До побачення 👋")
-                logger.info("Завершення роботи CLI.")
-                break
+    export_parser = subparsers.add_parser("export", help="Експортувати дані")
+    export_parser.add_argument(
+        "--format",
+        choices=[f.value for f in ExportFormat],
+        default=ExportFormat.CSV.value,
+        help="Формат (за замовчуванням: csv)",
+    )
 
-            else:
-                print("\n⚠️ Некоректний вибір. Спробуйте ще раз.")
-
-        except ValueError as e:
-            print(f"\n⚠️ Некоректне значення: {e}. Будь ласка, введіть числові дані там, де це потрібно.")
-            logger.warning(f"Помилка введення користувача: {e}")
-            input("\nНатисніть Enter, щоб продовжити...")
-
-        except (InvalidAmountError, TransactionNotFoundError) as e:
-            print(f"\n⚠️ Помилка: {e}")
-            input("\nНатисніть Enter, щоб продовжити...")
-
-        except DataStorageError as e:
-            print(f"\n❌ Помилка бази даних: {e}")
-            input("\nНатисніть Enter, щоб продовжити...")
-
-        except Exception as e:
-            print(f"\n💥 Несподівана помилка: {e}")
-            logger.critical(f"Неперехоплений виняток у CLI: {e}", exc_info=True)
-            input("\nНатисніть Enter, щоб продовжити...")
+    return parser

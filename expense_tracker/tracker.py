@@ -4,9 +4,10 @@ ExpenseTracker — тонка обгортка над функціональни
 тепер кожна операція одразу читає/пише в SQLite через models.py.
 """
 
-from . import models
+from . import analytics, models
 from .database import get_connection, init_db
 from .decorators import log_transaction, validate_amount
+from .entities import User
 from .exceptions import TransactionNotFoundError
 from .logger import logger
 
@@ -30,20 +31,25 @@ class ExpenseTracker:
             return row["id"]
         return models.create_user(username, email)
 
-    def add_transaction(self, amount: float, transaction_type: str, category: str, description: str = "") -> int:
-        return models.add_transaction(self.user_id, amount, transaction_type, category, description)
+    def get_user(self) -> User:
+        return models.get_user(self.user_id)
+
+    def add_transaction(
+        self, amount: float, transaction_type: str, category: str, description: str = "", date: str = None
+    ) -> int:
+        return models.add_transaction(self.user_id, amount, transaction_type, category, description, date)
 
     @validate_amount
     @log_transaction
-    def add_income(self, amount: float, category: str, description: str = ""):
+    def add_income(self, amount: float, category: str, description: str = "", date: str = None):
         """Додає дохід. При некоректній сумі декоратор validate_amount поверне None."""
-        return self.add_transaction(amount, "income", category, description)
+        return self.add_transaction(amount, "income", category, description, date)
 
     @validate_amount
     @log_transaction
-    def add_expense(self, amount: float, category: str, description: str = ""):
+    def add_expense(self, amount: float, category: str, description: str = "", date: str = None):
         """Додає витрату. При некоректній сумі декоратор validate_amount поверне None."""
-        return self.add_transaction(amount, "expense", category, description)
+        return self.add_transaction(amount, "expense", category, description, date)
 
     @log_transaction
     def delete_transaction(self, transaction_id: int) -> int:
@@ -56,6 +62,32 @@ class ExpenseTracker:
 
     def get_all_transactions(self) -> list:
         return models.get_all_transactions(self.user_id)
+
+    def get_filtered_transactions(self, transaction_type: str = None, category: str = None, month: str = None) -> list:
+        transactions = self.get_all_transactions()
+        if transaction_type:
+            transactions = [t for t in transactions if t.transaction_type.value == transaction_type]
+        if category:
+            transactions = [t for t in transactions if t.category.lower() == category.lower()]
+        if month:
+            transactions = [t for t in transactions if t.date.strftime("%Y-%m") == month]
+        return transactions
+
+    def get_expenses(self) -> list:
+        return analytics.get_expenses(self.get_all_transactions())
+
+    def get_incomes(self) -> list:
+        return analytics.get_incomes(self.get_all_transactions())
+
+    def get_report(self) -> dict:
+        """Доходи/витрати/баланс через filter+reduce над списком Transaction."""
+        return analytics.build_report(self.get_all_transactions())
+
+    def get_category_formatted(self, category: str) -> list:
+        return analytics.formatted_by_category(self.get_all_transactions(), category)
+
+    def get_sorted_by_amount(self) -> list:
+        return analytics.sorted_by_amount_desc(self.get_all_transactions())
 
     def calculate_balance(self) -> float:
         return models.get_balance(self.user_id)

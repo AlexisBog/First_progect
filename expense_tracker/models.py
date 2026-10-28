@@ -1,9 +1,30 @@
+"""
+Функції для роботи з користувачами, транзакціями та бюджетами у SQLite.
+
+Повертають dataclass-об'єкти з entities.py (User/Transaction/Budget), а не
+"сирі" dict-рядки з БД — tracker.py та cli.py працюють саме з ними.
+Агрегати (get_balance, get_expenses_by_category) лишаються dict/float,
+бо вони не відповідають жодному конкретному рядку таблиці.
+"""
+
 import sqlite3
-from datetime import datetime
+from datetime import date, datetime
 
 from .database import get_connection
+from .entities import Budget, Transaction, TransactionType, User
 from .exceptions import InvalidAmountError, DataStorageError
 from .logger import logger
+
+
+def _row_to_transaction(row: sqlite3.Row) -> Transaction:
+    return Transaction(
+        id=row["id"],
+        amount=row["amount"],
+        transaction_type=TransactionType(row["transaction_type"]),
+        category=row["category"],
+        date=date.fromisoformat(row["date"]),
+        description=row["description"] or "",
+    )
 
 
 def create_user(username: str, email: str) -> int:
@@ -26,6 +47,20 @@ def create_user(username: str, email: str) -> int:
         conn.close()
 
 
+def get_user(user_id: int) -> User | None:
+    """Повертає User за id, або None, якщо такого немає."""
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT id, username, email FROM users WHERE id = ?", (user_id,))
+        row = cursor.fetchone()
+        if row is None:
+            return None
+        return User(id=row["id"], username=row["username"], email=row["email"])
+    finally:
+        conn.close()
+
+
 def add_transaction(
     user_id: int,
     amount: float,
@@ -37,10 +72,17 @@ def add_transaction(
     """Додає транзакцію (дохід або витрату) і повертає її id."""
     if amount <= 0:
         raise InvalidAmountError("Сума повинна бути більшою за 0!")
-    if transaction_type not in ("income", "expense"):
+
+    try:
+        TransactionType(transaction_type)  # валідація через Enum замість ручного if
+    except ValueError:
         raise ValueError("transaction_type має бути 'income' або 'expense'")
 
     date = date or datetime.now().strftime("%Y-%m-%d")
+    try:
+        datetime.strptime(date, "%Y-%m-%d")
+    except ValueError:
+        raise ValueError(f"невірна дата '{date}', очікується YYYY-MM-DD")
 
     conn = get_connection()
     try:
@@ -63,8 +105,8 @@ def add_transaction(
         conn.close()
 
 
-def get_all_transactions(user_id: int) -> list:
-    """Повертає всі транзакції конкретного користувача, відсортовані за датою."""
+def get_all_transactions(user_id: int) -> list[Transaction]:
+    """Повертає всі транзакції користувача як список Transaction, за датою."""
     conn = get_connection()
     try:
         cursor = conn.cursor()
@@ -77,7 +119,7 @@ def get_all_transactions(user_id: int) -> list:
             """,
             (user_id,),
         )
-        return [dict(row) for row in cursor.fetchall()]
+        return [_row_to_transaction(row) for row in cursor.fetchall()]
     finally:
         conn.close()
 
@@ -105,8 +147,8 @@ def get_balance(user_id: int) -> float:
         conn.close()
 
 
-def get_expenses_by_category(user_id: int) -> list:
-    """Повертає витрати користувача, згруповані за категорією."""
+def get_expenses_by_category(user_id: int) -> list[dict]:
+    """Повертає витрати користувача, згруповані за категорією (агрегат, не Transaction)."""
     conn = get_connection()
     try:
         cursor = conn.cursor()
@@ -157,22 +199,25 @@ def set_budget(user_id: int, category: str, monthly_limit: float) -> int:
         )
         conn.commit()
         budget_id = cursor.lastrowid
-        logger.info(f"Встановлено бюджет для категорії '{category}': {monthly_limit:.2f} грн.")
+        logger.info(f"Встановлено бюджет для категорії '{category}': {monthly_limit:.2f}.")
         return budget_id
     finally:
         conn.close()
 
 
-def get_budgets(user_id: int) -> list:
-    """Допоміжна функція: повертає всі бюджети користувача для CLI-меню."""
+def get_budgets(user_id: int) -> list[Budget]:
+    """Повертає всі бюджети користувача (без урахування фактичних витрат)."""
     conn = get_connection()
     try:
         cursor = conn.cursor()
         cursor.execute(
-            "SELECT category, monthly_limit FROM budgets WHERE user_id = ?",
+            "SELECT id, category, monthly_limit FROM budgets WHERE user_id = ?",
             (user_id,),
         )
-        return [{"category": r["category"], "monthly_limit": r["monthly_limit"]} for r in cursor.fetchall()]
+        return [
+            Budget(id=r["id"], category=r["category"], monthly_limit=r["monthly_limit"])
+            for r in cursor.fetchall()
+        ]
     finally:
         conn.close()
 
@@ -194,11 +239,12 @@ def delete_transaction(transaction_id: int) -> bool:
         conn.close()
 
 
-def check_budget_status(user_id: int) -> list:
+def check_budget_status(user_id: int) -> list[Budget]:
     """
-    Бонус: порівнює фактичні витрати поточного місяця за кожною категорією
-    з встановленим бюджетом. Повертає список статусів і друкує попередження,
-    якщо ліміт перевищено.
+    Повертає бюджети користувача з підставленими фактичними витратами
+    поточного місяця (Budget.spent) — Budget.is_exceeded()/utilization_pct()
+    дають решту. Друк попереджень — відповідальність викликача (cli.py/seed.py),
+    не цієї функції.
     """
     current_month = datetime.now().strftime("%Y-%m")
 
@@ -208,6 +254,7 @@ def check_budget_status(user_id: int) -> list:
         cursor.execute(
             """
             SELECT
+                b.id AS id,
                 b.category AS category,
                 b.monthly_limit AS monthly_limit,
                 COALESCE(SUM(t.amount), 0) AS spent
@@ -218,7 +265,7 @@ def check_budget_status(user_id: int) -> list:
                 AND t.transaction_type = 'expense'
                 AND strftime('%Y-%m', t.date) = ?
             WHERE b.user_id = ?
-            GROUP BY b.category, b.monthly_limit
+            GROUP BY b.id, b.category, b.monthly_limit
             """,
             (current_month, user_id),
         )
@@ -226,20 +273,15 @@ def check_budget_status(user_id: int) -> list:
     finally:
         conn.close()
 
-    statuses = []
-    for row in rows:
-        spent = row["spent"] or 0.0
-        limit = row["monthly_limit"]
-        exceeded = spent > limit
-        statuses.append({
-            "category": row["category"],
-            "monthly_limit": limit,
-            "spent": round(spent, 2),
-            "exceeded": exceeded,
-        })
-        if exceeded:
-            msg = f"Перевищено бюджет для '{row['category']}': витрачено {spent:.2f} з {limit:.2f}"
-            print(f"⚠️  {msg}")
-            logger.warning(msg)
+    budgets = [
+        Budget(id=r["id"], category=r["category"], monthly_limit=r["monthly_limit"], spent=r["spent"] or 0.0)
+        for r in rows
+    ]
 
-    return statuses
+    for b in budgets:
+        if b.is_exceeded():
+            logger.warning(
+                f"Перевищено бюджет для '{b.category}': витрачено {b.spent:.2f} з {b.monthly_limit:.2f}"
+            )
+
+    return budgets

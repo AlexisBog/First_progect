@@ -1,11 +1,18 @@
+"""
+Залишок JSON-сховища з ранніх модулів проєкту.
+Основне збереження даних тепер через SQLite (models.py / database.py).
+Цей модуль лишається для сумісності / можливого експорту в JSON.
+"""
+
 import json
 from pathlib import Path
-from .models import Transaction, Budget
-from .logger import logger
+
+from .entities import Budget, Transaction
 from .exceptions import DataStorageError
+from .logger import logger
 
 
-def load_transactions(file_path: Path) -> list:
+def load_transactions(file_path: Path) -> tuple[list, list, list]:
     if not file_path.exists():
         return [], [], []
     try:
@@ -20,18 +27,24 @@ def load_transactions(file_path: Path) -> list:
         raise DataStorageError(f"Не вдалося зчитати транзакції: {e}")
 
 
-def save_transactions(file_path: Path, transactions: list, income_cats: list = None, expense_cats: list = None):
+def save_transactions(
+    file_path: Path,
+    transactions: list,
+    income_cats: list = None,
+    expense_cats: list = None,
+):
     try:
         data = {
             "income_categories": income_cats or [],
             "expense_categories": expense_cats or [],
-            "transactions": [tx.to_dict() for tx in transactions]
+            "transactions": [tx.to_dict() for tx in transactions],
         }
         with open(file_path, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=4)
     except Exception as e:
         logger.error(f"Помилка збереження транзакцій: {e}", exc_info=True)
         raise DataStorageError(f"Не вдалося зберегти транзакції: {e}")
+
 
 def load_budgets(file_path: Path) -> dict:
     if not file_path.exists():
