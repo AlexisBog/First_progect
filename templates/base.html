@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}{% if title %}{{ title }} | {% endif %}Expense Tracker{% endblock %}</title>
+    {% load static %}
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+</head>
+<body>
+    <header>
+        <div class="header-content">
+            <div class="header-top">
+                <h1>💰 Expense & Budget Tracker</h1>
+                {% if user.is_authenticated %}
+                    <p class="greeting">Вітаємо, {{ user.username }}!</p>
+                {% endif %}
+            </div>
+            <nav>
+                <a href="{% url 'dashboard' %}">Головна</a>
+                {% if user.is_authenticated %}
+                    <a href="{% url 'transactions' %}">Транзакції</a>
+                    <a href="{% url 'budgets' %}">Бюджети</a>
+                    <a href="{% url 'reports' %}">Звіти</a>
+                    <a href="{% url 'profile' %}">Профіль</a>
+                {% endif %}
+                <a href="{% url 'about' %}">Про застосунок</a>
+                {% if user.is_authenticated %}
+                    <form method="post" action="{% url 'logout' %}" class="logout-form">
+                        {% csrf_token %}
+                        <button type="submit" class="link-button">Вийти</button>
+                    </form>
+                {% else %}
+                    <a href="{% url 'register' %}">Реєстрація</a>
+                    <a href="{% url 'login' %}">Увійти</a>
+                {% endif %}
+            </nav>
+        </div>
+    </header>
+
+    <main class="container">
+        {% if messages %}
+            {% for message in messages %}
+                <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+            {% endfor %}
+        {% endif %}
+
+        {% block content %}
+        {% endblock %}
+    </main>
+
+    <footer>
+        <p>&copy; 2026 Expense Tracker | Керуйте своїми фінансами розумно</p>
+    </footer>
+
+    <script src="{% static 'js/main.js' %}"></script>
+</body>
+</html>

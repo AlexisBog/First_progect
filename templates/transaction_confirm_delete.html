@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<h2>Видалення транзакції</h2>
+
+<div class="alert alert-warning">
+    <p>Ви впевнені, що хочете видалити транзакцію від {{ transaction.date|date:"d.m.Y" }}
+       на суму <strong>{{ transaction.amount|floatformat:2 }} ₴</strong>?</p>
+    <p>Це не можна буде скасувати!</p>
+</div>
+
+<form method="post" class="inline-form">
+    {% csrf_token %}
+    <button type="submit" class="btn btn-danger">Так, видалити</button>
+</form>
+<a href="{% url 'transaction-detail' transaction.id %}" class="btn btn-secondary">Скасувати</a>
+{% endblock %}

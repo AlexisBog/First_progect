@@ -1,0 +1,12 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<h2>{{ title }}</h2>
+
+<form method="post" novalidate>
+    {% csrf_token %}
+    {% include 'includes/form_fields.html' %}
+    <button type="submit" class="btn btn-primary">Зберегти</button>
+    <a href="{% url 'budgets' %}" class="btn btn-secondary">Скасувати</a>
+</form>
+{% endblock %}

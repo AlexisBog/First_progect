@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<h2>Профіль</h2>
+
+<div class="detail">
+    <p><strong>Логін:</strong> {{ user.username }}</p>
+    <p><strong>Email:</strong> {{ user.email|default:"не вказано" }}</p>
+    <p><strong>Дата реєстрації:</strong> {{ user.date_joined|date:"d.m.Y H:i" }}</p>
+    <p><strong>Транзакцій:</strong> {{ transactions_count }}</p>
+    <p><strong>Бюджетів:</strong> {{ budgets_count }}</p>
+</div>
+{% endblock %}

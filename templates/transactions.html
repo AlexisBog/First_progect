@@ -1,0 +1,67 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<h2>Мої транзакції</h2>
+
+<div class="filters">
+    <a href="{% url 'transactions' %}?{% if date_from %}date_from={{ date_from }}&amp;{% endif %}{% if date_to %}date_to={{ date_to }}{% endif %}"
+       class="filter-btn {% if not filter_type %}active{% endif %}">Всі</a>
+    <a href="?type=income{% if date_from %}&amp;date_from={{ date_from }}{% endif %}{% if date_to %}&amp;date_to={{ date_to }}{% endif %}"
+       class="filter-btn {% if filter_type == 'income' %}active{% endif %}">Дохід</a>
+    <a href="?type=expense{% if date_from %}&amp;date_from={{ date_from }}{% endif %}{% if date_to %}&amp;date_to={{ date_to }}{% endif %}"
+       class="filter-btn {% if filter_type == 'expense' %}active{% endif %}">Витрати</a>
+</div>
+
+<form method="get" class="date-filter">
+    {% if filter_type %}<input type="hidden" name="type" value="{{ filter_type }}">{% endif %}
+    <label>З <input type="date" name="date_from" value="{{ date_from }}"></label>
+    <label>По <input type="date" name="date_to" value="{{ date_to }}"></label>
+    <button type="submit" class="btn btn-primary">Фільтрувати</button>
+    <a href="{% url 'transactions' %}" class="btn btn-secondary">Скинути</a>
+</form>
+
+<table class="transactions-table">
+    <thead>
+        <tr>
+            <th>Дата</th>
+            <th>Категорія</th>
+            <th>Тип</th>
+            <th>Сума</th>
+            <th>Дія</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for trans in page_obj %}
+        <tr>
+            <td>{{ trans.date|date:"d.m.Y" }}</td>
+            <td>{{ trans.category.icon }} {{ trans.category.name|default:"—" }}</td>
+            <td class="type-{{ trans.transaction_type }}">{{ trans.get_transaction_type_display }}</td>
+            <td class="{{ trans.transaction_type }}">
+                {% if trans.transaction_type == 'income' %}+{% else %}-{% endif %}{{ trans.amount|floatformat:2 }} ₴
+            </td>
+            <td>
+                <a href="{% url 'transaction-detail' trans.id %}">Деталі</a>
+                <a href="{% url 'edit-transaction' trans.id %}">Редагувати</a>
+                <a href="{% url 'delete-transaction' trans.id %}">Видалити</a>
+            </td>
+        </tr>
+    {% empty %}
+        <tr><td colspan="5">Транзакцій немає</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+
+{% if page_obj.has_other_pages %}
+<div class="pagination">
+    {% if page_obj.has_previous %}
+        <a href="?{% if querystring %}{{ querystring }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">&laquo; Назад</a>
+    {% endif %}
+    <span>Сторінка {{ page_obj.number }} з {{ page_obj.paginator.num_pages }}</span>
+    {% if page_obj.has_next %}
+        <a href="?{% if querystring %}{{ querystring }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Далі &raquo;</a>
+    {% endif %}
+</div>
+{% endif %}
+
+<a href="{% url 'add-transaction' %}" class="btn btn-primary">+ Додати транзакцію</a>
+{% endblock %}

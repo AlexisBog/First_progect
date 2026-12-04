@@ -227,3 +227,16 @@ logs/
 exports/
 __pycache__/
 *.pyc
+.venv/
+venv/
+db.sqlite3
+lesson30_homework/.env
+
+# --- Django / Expense Tracker web ---
+staticfiles/
+media/
+.env.*
+!.env.example
+.pytest_cache/
+.coverage
+htmlcov/

@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+
+{% block title %}Доступ заборонено | Expense Tracker{% endblock %}
+
+{% block content %}
+<h2>Доступ заборонено.</h2>
+<p>Ви не маєте прав для цієї дії.</p>
+<a href="{% url 'dashboard' %}" class="btn btn-primary">На головну</a>
+{% endblock %}

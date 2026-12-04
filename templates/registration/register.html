@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+
+{% block title %}Реєстрація | Expense Tracker{% endblock %}
+
+{% block content %}
+<h2>Реєстрація</h2>
+
+<form method="post" novalidate>
+    {% csrf_token %}
+    {% include 'includes/form_fields.html' %}
+    <button type="submit" class="btn btn-primary">Зареєструватися</button>
+</form>
+
+<p class="auth-link">Вже є обліковий запис? <a href="{% url 'login' %}">Увійти</a></p>
+{% endblock %}

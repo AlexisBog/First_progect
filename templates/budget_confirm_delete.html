@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<h2>Видалення бюджету</h2>
+
+<div class="alert alert-warning">
+    <p>Видалити бюджет «{{ budget.category.name }}» на {{ budget.period }}
+       з лімітом <strong>{{ budget.limit|floatformat:2 }} ₴</strong>?</p>
+</div>
+
+<form method="post" class="inline-form">
+    {% csrf_token %}
+    <button type="submit" class="btn btn-danger">Так, видалити</button>
+</form>
+<a href="{% url 'budgets' %}" class="btn btn-secondary">Скасувати</a>
+{% endblock %}

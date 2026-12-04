@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<h2>Привіт, {{ user.username }}! Твоя панель керування</h2>
+
+<div class="summary">
+    <div class="card income">
+        <h3>Дохід цього місяця</h3>
+        <p class="amount">{{ stats.income|floatformat:2 }} ₴</p>
+    </div>
+    <div class="card expense">
+        <h3>Витрати цього місяця</h3>
+        <p class="amount">{{ stats.expense|floatformat:2 }} ₴</p>
+    </div>
+    <div class="card balance {% if stats.balance < 0 %}negative{% endif %}">
+        <h3>Баланс за місяць</h3>
+        <p class="amount">{{ stats.balance|floatformat:2 }} ₴</p>
+    </div>
+</div>
+
+<p>Загальний баланс за весь час: <strong>{{ totals.balance|floatformat:2 }} ₴</strong></p>
+
+<h3>Останні транзакції</h3>
+<table class="transactions-table">
+    <thead>
+        <tr>
+            <th>Дата</th>
+            <th>Категорія</th>
+            <th>Тип</th>
+            <th>Сума</th>
+            <th>Дія</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for trans in recent_transactions %}
+        <tr>
+            <td>{{ trans.date|date:"d.m.Y" }}</td>
+            <td>{{ trans.category.icon }} {{ trans.category.name|default:"—" }}</td>
+            <td class="type-{{ trans.transaction_type }}">{{ trans.get_transaction_type_display }}</td>
+            <td class="{{ trans.transaction_type }}">
+                {% if trans.transaction_type == 'income' %}+{% else %}-{% endif %}{{ trans.amount|floatformat:2 }} ₴
+            </td>
+            <td><a href="{% url 'transaction-detail' trans.id %}">Деталі</a></td>
+        </tr>
+    {% empty %}
+        <tr>
+            <td colspan="5">Транзакцій немає. Додайте першу!</td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+
+<a href="{% url 'add-transaction' %}" class="btn btn-primary">+ Додати транзакцію</a>
+{% endblock %}

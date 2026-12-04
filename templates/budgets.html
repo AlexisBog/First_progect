@@ -1,0 +1,26 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<h2>Мої бюджети</h2>
+
+{% for budget in budgets %}
+    <div class="budget-card">
+        <h3>{{ budget.category.icon }} {{ budget.category.name }} <small>({{ budget.period }})</small></h3>
+        <p>Ліміт: {{ budget.limit|floatformat:2 }} ₴</p>
+        <p>Витрачено: {{ budget.spent|floatformat:2 }} ₴</p>
+        <p>Залишок: <span {% if budget.remaining < 0 %}class="expense"{% endif %}>{{ budget.remaining|floatformat:2 }} ₴</span></p>
+
+        <div class="progress-bar">
+            <div class="progress-fill {% if budget.is_exceeded %}exceeded{% endif %}" style="width: {{ budget.bar_width }}%"></div>
+        </div>
+        <p class="percent">{{ budget.percentage|floatformat:1 }}% ліміту{% if budget.is_exceeded %} — ліміт перевищено!{% endif %}</p>
+
+        <a href="{% url 'edit-budget' budget.id %}">Редагувати</a>
+        <a href="{% url 'delete-budget' budget.id %}">Видалити</a>
+    </div>
+{% empty %}
+    <p>Бюджетів немає. Створіть перший бюджет!</p>
+{% endfor %}
+
+<a href="{% url 'add-budget' %}" class="btn btn-primary">+ Додати бюджет</a>
+{% endblock %}

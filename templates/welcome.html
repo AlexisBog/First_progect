@@ -1,0 +1,11 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<h2>Ласкаво просимо до Expense Tracker</h2>
+<p>Облікуйте доходи й видатки, плануйте бюджети та дивіться звіти по категоріях.</p>
+
+<p class="actions">
+    <a href="{% url 'login' %}" class="btn btn-primary">Увійти</a>
+    <a href="{% url 'register' %}" class="btn btn-secondary">Зареєструватися</a>
+</p>
+{% endblock %}
